@@ -131,6 +131,14 @@ function getCounts() {
 function render() {
   const counts = getCounts();
 
+  if (window.CAMPUSBITE_ORDERS_ERROR) {
+    $('controls-section').classList.add('hidden');
+    $('orders-list').innerHTML = '';
+    $('order-stats').textContent = '';
+    $('empty-state').innerHTML = '';
+    return;
+  }
+
   if (!orders.length) {
     showEmptyState();
     return;

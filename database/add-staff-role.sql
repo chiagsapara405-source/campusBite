@@ -2,3 +2,4 @@
 -- Adds the single Staff role while preserving existing student/admin accounts.
 ALTER TABLE users
     MODIFY role ENUM('student', 'staff', 'admin') NOT NULL DEFAULT 'student';
+ 

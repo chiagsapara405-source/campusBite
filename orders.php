@@ -2,33 +2,17 @@
 session_start();
 require_once __DIR__ . '/db.php';
 
-if (empty($_SESSION['user_id'])) {
+if (empty($_SESSION['user_id']) || ($_SESSION['role'] ?? '') !== 'student') {
     header('Location: login.php');
     exit;
 }
 
 $orders = [];
+$ordersError = '';
+$itemsError = '';
 try {
     $userId = (int) $_SESSION['user_id'];
     $itemsByOrder = [];
-    $itemStatement = db()->prepare(
-        'SELECT oi.order_id, oi.food_id, oi.food_name, oi.food_image, oi.quantity, oi.unit_price, oi.item_total FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE o.user_id = ? ORDER BY oi.id'
-    );
-    $itemStatement->bind_param('i', $userId);
-    $itemStatement->execute();
-    $itemResult = $itemStatement->get_result();
-    while ($item = $itemResult->fetch_assoc()) {
-        $itemsByOrder[$item['order_id']][] = [
-            'id' => $item['food_id'] === null ? null : (int) $item['food_id'],
-            'name' => $item['food_name'],
-            'image' => $item['food_image'],
-            'quantity' => (int) $item['quantity'],
-            'price' => (float) $item['unit_price'],
-            'total' => (float) $item['item_total'],
-        ];
-    }
-    $itemStatement->close();
-
     $statement = db()->prepare('SELECT * FROM orders WHERE user_id = ? ORDER BY created_at DESC');
     $statement->bind_param('i', $userId);
     $statement->execute();
@@ -36,13 +20,14 @@ try {
 
     while ($row = $result->fetch_assoc()) {
         $orders[] = [
+            '_id' => (int) $row['id'],
             'orderId' => $row['order_number'],
             'createdAt' => $row['created_at'],
             'customer' => ['name' => $row['customer_name'], 'studentId' => $row['student_id'], 'email' => $row['customer_email'], 'phone' => $row['customer_phone']],
             'pickup' => ['location' => $row['pickup_location'], 'time' => $row['pickup_time']],
             'specialInstructions' => $row['special_instructions'],
             'paymentMethod' => $row['payment_method'],
-            'items' => $itemsByOrder[$row['id']] ?? [],
+            'items' => [],
             'subtotal' => (float) $row['subtotal'],
             'convenienceFee' => (float) $row['fee'],
             'total' => (float) $row['total'],
@@ -50,9 +35,48 @@ try {
         ];
     }
     $statement->close();
-} catch (Exception $e) {
+} catch (Throwable $e) {
     error_log('CampusBite order list failed: ' . $e->getMessage());
+    $ordersError = 'Your orders could not be loaded. Please refresh the page.';
 }
+
+// Load item details separately so an item-table issue never makes a real order
+// disappear from the student's history.
+if ($orders) {
+    try {
+        $userId = (int) $_SESSION['user_id'];
+        $itemStatement = db()->prepare(
+            'SELECT oi.order_id, oi.food_id, oi.food_name, oi.food_image, oi.quantity, oi.unit_price, oi.item_total FROM order_items oi INNER JOIN orders o ON o.id = oi.order_id WHERE o.user_id = ? ORDER BY oi.id'
+        );
+        $itemStatement->bind_param('i', $userId);
+        $itemStatement->execute();
+        $itemResult = $itemStatement->get_result();
+        while ($item = $itemResult->fetch_assoc()) {
+            $itemsByOrder[$item['order_id']][] = [
+                'id' => $item['food_id'] === null ? null : (int) $item['food_id'],
+                'name' => $item['food_name'],
+                'image' => $item['food_image'],
+                'quantity' => (int) $item['quantity'],
+                'price' => (float) $item['unit_price'],
+                'total' => (float) $item['item_total'],
+            ];
+        }
+        $itemStatement->close();
+        foreach ($orders as &$order) {
+            // Find the database row by its order number and attach its items below.
+            $order['items'] = $itemsByOrder[$order['_id']] ?? [];
+        }
+        unset($order);
+    } catch (Throwable $e) {
+        error_log('CampusBite order items failed: ' . $e->getMessage());
+        $itemsError = 'Some item details are temporarily unavailable.';
+    }
+}
+
+foreach ($orders as &$order) {
+    unset($order['_id']);
+}
+unset($order);
 
 $ordersJson = json_encode($orders, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT);
 if ($ordersJson === false) {
@@ -139,6 +163,8 @@ if ($ordersJson === false) {
                 class="block w-full rounded-xl px-4 py-3 text-left font-bold text-red-600 hover:bg-red-50">Logout</a></div>
     </header>
     <main id="main-content" class="mx-auto max-w-7xl px-4 py-8 pb-28 sm:px-6 lg:px-8">
+        <?php if ($ordersError !== ''): ?><p class="mb-6 rounded-xl border border-red-200 bg-red-50 p-4 text-sm font-bold text-red-700" role="alert"><?= htmlspecialchars($ordersError, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
+        <?php if ($itemsError !== ''): ?><p class="mb-6 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm font-bold text-amber-800" role="status"><?= htmlspecialchars($itemsError, ENT_QUOTES, 'UTF-8') ?></p><?php endif; ?>
         <section class="mb-8">
             <h1 class="font-display text-4xl font-extrabold tracking-tight text-ink sm:text-5xl">My Orders</h1>
             <p class="mt-2 text-base text-stone-500 sm:text-lg">Track your current orders and view your previous
@@ -169,7 +195,7 @@ if ($ordersJson === false) {
     <div id="toast"
         class="pointer-events-none fixed bottom-5 left-1/2 z-[60] hidden -translate-x-1/2 rounded-full bg-ink px-5 py-3 text-sm font-bold text-white shadow-xl"
         role="status" aria-live="polite"></div>
-    <script>window.CAMPUSBITE_ORDERS = <?= $ordersJson ?>;</script>
+    <script>window.CAMPUSBITE_ORDERS = <?= $ordersJson ?>; window.CAMPUSBITE_ORDERS_ERROR = <?= json_encode($ordersError !== '') ?>;</script>
     <script src="js/orders.js"></script>
 </body>
 

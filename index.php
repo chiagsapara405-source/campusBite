@@ -390,6 +390,54 @@
           display: none !important;
         }
       }
+
+      /* ===== CampusBite polish layer: page curtain, hero light, wordmark wave ===== */
+      #cb-curtain {
+        position: fixed;
+        inset: 0;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        pointer-events: none;
+        background: linear-gradient(120deg, #f97316, #f43f5e);
+        clip-path: inset(100% 0 0 0);
+        will-change: clip-path;
+      }
+      #cb-curtain.is-on {
+        pointer-events: all;
+      }
+      .cb-curtain-label {
+        font-family: "Bricolage Grotesque", sans-serif;
+        font-weight: 800;
+        font-size: clamp(2rem, 7vw, 5rem);
+        letter-spacing: -0.03em;
+        color: #fff7ed;
+        text-align: center;
+        padding: 0 1.5rem;
+        opacity: 0;
+      }
+      .cb-hero-light {
+        position: absolute;
+        inset: 0;
+        z-index: -1;
+        pointer-events: none;
+        --hx: 70%;
+        --hy: 30%;
+        background: radial-gradient(
+          560px circle at var(--hx) var(--hy),
+          rgba(249, 115, 22, 0.2),
+          rgba(244, 63, 94, 0.07) 45%,
+          transparent 70%
+        );
+      }
+      .cb-wm-l {
+        display: inline-block;
+        --lift: 0;
+        transform: translateY(calc(var(--lift) * -0.1em));
+        color: color-mix(in srgb, #f97316 calc(var(--lift) * 100%), rgba(255, 255, 255, 0.06));
+        transition: transform 0.3s cubic-bezier(0.22, 1, 0.36, 1), color 0.3s ease;
+      }
     </style>
   </head>
 
@@ -467,7 +515,7 @@
     ============================================================ -->
     <header id="site-header" class="fixed inset-x-0 top-0 z-40 px-2 sm:px-4">
       <div
-        class="nav-shell mx-auto max-w-7xl border border-transparent bg-white/85 px-4 backdrop-blur-md dark:bg-[#1f1915]/85 sm:px-6 lg:px-8"
+        class="nav-shell mx-auto rounded-xl max-w-7xl border border-transparent bg-white/85 px-4 backdrop-blur-md dark:bg-[#1f1915]/85 sm:px-6 lg:px-8"
       >
         <nav
           class="flex h-20 items-center justify-between"
@@ -2153,6 +2201,16 @@
                 <a href="tel:+919876543210" class="transition-colors hover:text-orange-400">+91 98765 43210</a>
               </li>
             </ul>
+            <a
+              href="contact.php"
+              class="mt-6 inline-flex items-center gap-2 rounded-full bg-brand-gradient px-5 py-2.5 text-sm font-bold text-white shadow-lg shadow-orange-600/20 transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-orange-400"
+            >
+              Contact Us
+              <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M5 12h14" />
+                <path d="m12 5 7 7-7 7" />
+              </svg>
+            </a>
           </div>
         </div>
 
@@ -2232,6 +2290,131 @@
           document.documentElement.classList.toggle("dark", event.matches);
         };
         if (media.addEventListener) media.addEventListener("change", onChange);
+      })();
+    </script>
+
+    <!-- CampusBite polish layer (additive; links and markup untouched) -->
+    <script>
+      (function () {
+        var reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        var fine = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
+        var g = window.gsap;
+        if (!g) return;
+        try { if (window.ScrollTrigger) g.registerPlugin(window.ScrollTrigger); } catch (e) {}
+
+        /* 1. Page transition: orange curtain wipes up, then the SAME href loads */
+        var curtain = document.createElement("div");
+        curtain.id = "cb-curtain";
+        curtain.setAttribute("aria-hidden", "true");
+        curtain.innerHTML = '<span class="cb-curtain-label"></span>';
+        document.body.appendChild(curtain);
+        var label = curtain.firstChild;
+        var words = {
+          "menu.php": "Opening the menu",
+          "login.php": "Taking you to login",
+          "register.php": "Setting up your seat",
+          "orders.php": "Fetching your orders"
+        };
+        document.addEventListener("click", function (e) {
+          if (reduce || e.defaultPrevented || e.button !== 0) return;
+          if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+          var a = e.target.closest && e.target.closest("a[href]");
+          if (!a || a.hasAttribute("download") || a.hasAttribute("data-add-to-cart")) return;
+          if (a.target && a.target !== "_self") return;
+          var url;
+          try { url = new URL(a.href, location.href); } catch (err) { return; }
+          if (url.origin !== location.origin || !/\.php$/.test(url.pathname)) return;
+          if (url.pathname === location.pathname) return;
+          e.preventDefault();
+          label.textContent = words[url.pathname.split("/").pop()] || "One moment";
+          curtain.classList.add("is-on");
+          var go = function () { location.href = url.href; };
+          g.timeline({ onComplete: go })
+            .to(curtain, { clipPath: "inset(0% 0 0 0)", duration: 0.7, ease: "power4.inOut" })
+            .fromTo(label, { y: 40, opacity: 0 }, { y: 0, opacity: 1, duration: 0.45, ease: "power3.out" }, "-=0.25")
+            .to({}, { duration: 0.15 });
+          setTimeout(go, 2500);
+        });
+        window.addEventListener("pageshow", function (e) {
+          if (!e.persisted) return;
+          curtain.classList.remove("is-on");
+          g.set(curtain, { clipPath: "inset(100% 0 0 0)" });
+          g.set(label, { opacity: 0 });
+        });
+
+        if (reduce) return;
+
+        /* 2. Marquee reacts to scroll: faster when you scroll fast, band skews slightly */
+        var wrap = document.querySelector(".marquee-wrap");
+        if (wrap && window.ScrollTrigger) {
+          var boost = 0, tgt = 0, sk = 0;
+          window.ScrollTrigger.create({
+            start: 0,
+            end: "max",
+            onUpdate: function (s) {
+              var v = s.getVelocity();
+              boost = Math.min(Math.abs(v) / 350, 5);
+              tgt = g.utils.clamp(-5, 5, -v / 250);
+            }
+          });
+          g.ticker.add(function () {
+            boost *= 0.94; tgt *= 0.9; sk += (tgt - sk) * 0.15;
+            wrap.style.transform = "skewX(" + sk.toFixed(2) + "deg)";
+            wrap.querySelectorAll(".marquee-track").forEach(function (t) {
+              t.getAnimations().forEach(function (an) {
+                if (an.animationName === "marquee-scroll") an.playbackRate = 1 + boost;
+              });
+            });
+          });
+        }
+
+        if (!fine) return;
+
+        /* 3. Hero: a warm light that follows the pointer */
+        var hero = document.getElementById("home");
+        if (hero) {
+          var light = document.createElement("div");
+          light.className = "cb-hero-light";
+          light.setAttribute("aria-hidden", "true");
+          hero.insertBefore(light, hero.firstChild);
+          var hx = 70, hy = 30, tx = 70, ty = 30;
+          hero.addEventListener("pointermove", function (e) {
+            var r = hero.getBoundingClientRect();
+            tx = ((e.clientX - r.left) / r.width) * 100;
+            ty = ((e.clientY - r.top) / r.height) * 100;
+          });
+          g.ticker.add(function () {
+            hx += (tx - hx) * 0.07; hy += (ty - hy) * 0.07;
+            light.style.setProperty("--hx", hx.toFixed(1) + "%");
+            light.style.setProperty("--hy", hy.toFixed(1) + "%");
+          });
+        }
+
+        /* 4. Footer wordmark: letters rise and warm up as the pointer passes */
+        var wm = document.getElementById("footer-wordmark");
+        if (wm && wm.children.length === 0) {
+          var text = wm.textContent.trim();
+          wm.textContent = "";
+          var letters = text.split("").map(function (ch) {
+            var s = document.createElement("span");
+            s.className = "cb-wm-l";
+            s.textContent = ch;
+            wm.appendChild(s);
+            return s;
+          });
+          var foot = document.getElementById("contact");
+          foot.addEventListener("pointermove", function (e) {
+            letters.forEach(function (s) {
+              var r = s.getBoundingClientRect();
+              var d = Math.abs(e.clientX - (r.left + r.width / 2));
+              var near = Math.abs(e.clientY - (r.top + r.height / 2)) < r.height * 1.3;
+              s.style.setProperty("--lift", near ? Math.max(0, 1 - d / 200).toFixed(2) : 0);
+            });
+          });
+          foot.addEventListener("pointerleave", function () {
+            letters.forEach(function (s) { s.style.setProperty("--lift", 0); });
+          });
+        }
       })();
     </script>
   </body>

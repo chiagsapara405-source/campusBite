@@ -1,0 +1,2 @@
+# Sensitive local mail credentials
+config/mail.php

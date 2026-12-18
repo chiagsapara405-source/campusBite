@@ -517,12 +517,12 @@ $csrfToken = $_SESSION['contact_csrf'];
         id="success-panel"
         class="w-full max-w-md rounded-3xl border border-orange-100 bg-white p-8 text-center shadow-2xl dark:border-white/10 dark:bg-[#251c16]"
       >
-        <div class="mx-auto flex h-32 w-32 items-center justify-center">
+        <div class="mx-auto flex h-45 w-50 items-center justify-center">
           <dotlottie-wc
             src="assets/animations/email.lottie"
             autoplay
             loop
-            style="width: 128px; height: 128px;"
+            style="width: 150px; height: 170px;"
             aria-hidden="true"
           ></dotlottie-wc>
         </div>
